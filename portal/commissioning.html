@@ -298,6 +298,7 @@
   }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0/dist/umd/supabase.min.js"></script>
+<script src="scope.js"></script>
 </head>
 <body>
 <div class="shell">
@@ -643,6 +644,7 @@ function populateProject(){
     <dt>Machine type</dt><dd>${esc(stage1.machine_type||'—')}</dd>
     <dt>Capabilities</dt><dd>${caps.map(x=>`<span class="pill">${esc(x)}</span>`).join('')||'—'}</dd>
     <dt>Project scope</dt><dd>${esc(stage1.project_scope||currentProjectRow?.deliverable||'—')}</dd>
+    <dt>Commissioning requested in Stage 1</dt><dd>${esc(CpsScope.modeLabel(stage1))}</dd>
     <dt>Stage 1</dt><dd>${esc(currentProjectRow?.stage1_status||'—')}</dd>
   </dl>`;
 }

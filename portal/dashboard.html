@@ -65,6 +65,7 @@ table{width:100%;border-collapse:collapse}th,td{padding:11px 9px;border-bottom:1
  </details>
 </div>
 </div>
+<script src="scope.js"></script>
 <script>
 const SUPABASE_URL="https://hfxghrzhthvmcvzxletp.supabase.co",SUPABASE_PUBLISHABLE_KEY="sb_publishable_TTAEax5Jgl-gcYKdixdxiA_Imyz7hHg";
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
@@ -167,10 +168,10 @@ function projectRow(p,archived=false){
     const support=supportSummary(p);
     const supportCls=support==='Expired'?'bad':support==='Not started'?'':'ok';
     return `<tr><td><strong>${esc(p.reference)}</strong><div class="muted">${esc(p.cam_system||'')}</div></td><td><strong>${esc(p.customer_company||'—')}</strong><br>${esc([p.machine_manufacturer,p.machine_model].filter(Boolean).join(' ')||'—')}<div class="muted">${esc([p.control_manufacturer,p.control_model].filter(Boolean).join(' '))}</div></td><td>${badge(p.stage3_status)}</td><td>${archivedDate}</td><td><span class="status ${supportCls}">${esc(support)}</span></td><td><div class="actions">${projectActions(p,true)}</div></td></tr>
-    <tr id="details-${p.id}" class="details"><td colspan="6"><div class="details-box"><strong>Stage 1 scope</strong><div>${esc(stage1.project_scope||p.deliverable||'—')}</div><div style="margin-top:8px">${caps.map(c=>`<span class="pill">${esc(c)}</span>`).join('')}</div><div style="margin-top:10px"><strong>Contact:</strong> ${esc(p.customer_contact||'—')} · ${esc(p.customer_email||'—')}</div><div style="margin-top:10px"><strong>Accepted:</strong> ${p.stage3_completed_at?new Date(p.stage3_completed_at).toLocaleString('en-GB'):'—'}</div>${s3.acceptance?`<div style="margin-top:10px"><strong>Acceptance:</strong> ${esc(s3.acceptance)}${s3.customer_representative?` · ${esc(s3.customer_representative)}`:''}</div>`:''}</div></td></tr>`;
+    <tr id="details-${p.id}" class="details"><td colspan="6"><div class="details-box"><strong>Stage 1 scope</strong><div>${esc(stage1.project_scope||p.deliverable||'—')}</div><div style="margin-top:8px"><strong>Commissioning:</strong> ${esc(CpsScope.modeLabel(stage1))}</div><div><strong>Requirements:</strong> ${esc(CpsScope.confirmationLabel(stage1))}</div><div class="muted">${CpsScope.submissionRecorded(stage1)?'Customer confirmation recorded':'Scope confirmation not recorded'}</div><div style="margin-top:8px">${caps.map(c=>`<span class="pill">${esc(c)}</span>`).join('')}</div><div style="margin-top:10px"><strong>Contact:</strong> ${esc(p.customer_contact||'—')} · ${esc(p.customer_email||'—')}</div><div style="margin-top:10px"><strong>Accepted:</strong> ${p.stage3_completed_at?new Date(p.stage3_completed_at).toLocaleString('en-GB'):'—'}</div>${s3.acceptance?`<div style="margin-top:10px"><strong>Acceptance:</strong> ${esc(s3.acceptance)}${s3.customer_representative?` · ${esc(s3.customer_representative)}`:''}</div>`:''}</div></td></tr>`;
   }
   return `<tr><td><strong>${esc(p.reference)}</strong>${requestTag}<div class="muted">${esc(p.cam_system||'')}</div></td><td><strong>${esc(p.customer_company||'—')}</strong><br>${esc([p.machine_manufacturer,p.machine_model].filter(Boolean).join(' ')||'—')}<div class="muted">${esc([p.control_manufacturer,p.control_model].filter(Boolean).join(' '))}</div></td><td>${badge(p.stage1_status)}</td><td>${badge(p.stage2_status)}</td><td>${badge(p.stage3_status)}</td><td>${new Date(p.updated_at).toLocaleString()}</td><td><div class="actions">${projectActions(p,false)}</div></td></tr>
-  <tr id="details-${p.id}" class="details"><td colspan="7"><div class="details-box"><strong>Stage 1 scope</strong><div>${esc(stage1.project_scope||p.deliverable||'—')}</div><div style="margin-top:8px">${caps.map(c=>`<span class="pill">${esc(c)}</span>`).join('')}</div><div style="margin-top:10px"><strong>Contact:</strong> ${esc(p.customer_contact||'—')} · ${esc(p.customer_email||'—')}</div><div style="margin-top:10px"><strong>Development:</strong> ${badge(p.development_status||'not_started')}</div>${emailState?`<div style="margin-top:10px"><strong>Portal notification:</strong> ${emailState}${p.stage1_notification_error?`<div class="muted">${esc(p.stage1_notification_error)}</div>`:''}</div>`:''}${s3.acceptance?`<div style="margin-top:10px"><strong>Acceptance:</strong> ${esc(s3.acceptance)}${s3.customer_representative?` · ${esc(s3.customer_representative)}`:''}</div>`:''}</div></td></tr>`;
+  <tr id="details-${p.id}" class="details"><td colspan="7"><div class="details-box"><strong>Stage 1 scope</strong><div>${esc(stage1.project_scope||p.deliverable||'—')}</div><div style="margin-top:8px"><strong>Commissioning:</strong> ${esc(CpsScope.modeLabel(stage1))}</div><div><strong>Requirements:</strong> ${esc(CpsScope.confirmationLabel(stage1))}</div><div class="muted">${CpsScope.submissionRecorded(stage1)?'Customer confirmation recorded':'Scope confirmation not recorded'}</div><div style="margin-top:8px">${caps.map(c=>`<span class="pill">${esc(c)}</span>`).join('')}</div><div style="margin-top:10px"><strong>Contact:</strong> ${esc(p.customer_contact||'—')} · ${esc(p.customer_email||'—')}</div><div style="margin-top:10px"><strong>Development:</strong> ${badge(p.development_status||'not_started')}</div>${emailState?`<div style="margin-top:10px"><strong>Portal notification:</strong> ${emailState}${p.stage1_notification_error?`<div class="muted">${esc(p.stage1_notification_error)}</div>`:''}</div>`:''}${s3.acceptance?`<div style="margin-top:10px"><strong>Acceptance:</strong> ${esc(s3.acceptance)}${s3.customer_representative?` · ${esc(s3.customer_representative)}`:''}</div>`:''}</div></td></tr>`;
 }
 function renderProjects(){
  const q=document.getElementById('filter').value.trim().toLowerCase();
@@ -219,12 +220,6 @@ async function permanentlyDeleteProject(id){
  msg(p.reference+' and its stored files were permanently deleted.');await loadProjects();
 }
 function toggleDetails(id){document.getElementById('details-'+id).classList.toggle('show')}
-async function enableCommissioning(id){
- if(!confirm('Mark Stage 1 as reviewed and enable Stage 2 commissioning for this project?'))return;
- const {error}=await sb.from('projects').update({stage1_status:'reviewed',stage2_status:'draft'}).eq('id',id);
- if(error)return msg('Could not enable commissioning: '+error.message,true);
- msg('Commissioning enabled.');await loadProjects();
-}
 sb.auth.onAuthStateChange((_e,s)=>setTimeout(()=>handleSession(s),0));
 (async()=>{const {data:{session}}=await sb.auth.getSession();await handleSession(session);})();
 </script>

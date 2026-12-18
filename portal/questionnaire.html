@@ -1185,6 +1185,23 @@
       </div>
 
       <div class="section">
+        <h3>Commissioning and installation <span class="req">*</span></h3>
+        <p>How would you like your post processor and/or simulation commissioned?</p>
+        <div class="cards">
+          <label class="choice"><input type="radio" name="commissioning_mode" value="remote" required><strong>Remote commissioning and support (standard)</strong><small>Installation, validation and technical support are provided remotely. No onsite attendance is included.</small></label>
+          <label class="choice"><input type="radio" name="commissioning_mode" value="onsite" required><strong>Onsite commissioning (additional charge)</strong><small>Onsite installation, machine validation and prove-out, subject to an agreed scope and separate pricing.</small></label>
+          <label class="choice"><input type="radio" name="commissioning_mode" value="discuss" required><strong>Discuss commissioning requirements</strong><small>CPS will contact you to agree the most appropriate approach before quotation.</small></label>
+        </div>
+        <div class="conditional" id="onsiteCommissioningDetails">
+          <label class="field"><span class="lbl">Installation site address and postcode <span class="req">*</span></span><input name="commissioning_site" required placeholder="Machine installation address and postcode"></label>
+        </div>
+        <div class="conditional" id="commissioningDiscussionDetails">
+          <label class="field"><span class="lbl">Commissioning details (optional)</span><textarea name="commissioning_notes" placeholder="Expected days, machine availability, named operator and prove-out requirements, if known."></textarea></label>
+        </div>
+        <div class="notice" id="commissioningAttendancePolicy"></div>
+      </div>
+
+      <div class="section">
         <h3>Later workflow</h3>
         <div class="stage-ribbon">
           <div class="stage-card"><strong>Stage 2 · Commissioning</strong><small>Generated test checklist based on machine configuration: retracts, tool change, rotary positioning, TCP, spindle transfer and multi-channel features as applicable.</small></div>
@@ -1198,6 +1215,21 @@
         <h3>Next stage: commissioning</h3>
         <p class="small">After CPS completes development and releases files for testing, commissioning will become available from your project home page.</p>
         <a class="commission-link" href="index.html">Return to project home</a>
+      </div>
+      <div class="section" id="finalScopeConfirmation">
+        <h3>Final requirements and scope confirmation <span class="req">*</span></h3>
+        <p>Have you included <strong>all</strong> functionality, machine options, machining operations and specific programming requirements that you expect your post processor and/or simulation to support? Consider special M-codes, macros, automation, auxiliary equipment and custom output conventions.</p>
+        <div class="checkgrid">
+          <label class="check"><input type="radio" name="scope_requirements_complete" value="yes" required>Yes – all required functionality has been included.</label>
+          <label class="check"><input type="radio" name="scope_requirements_complete" value="no" required>No – I have additional requirements not covered by this questionnaire.</label>
+          <label class="check"><input type="radio" name="scope_requirements_complete" value="unsure" required>Unsure – I need technical assistance before proceeding.</label>
+        </div>
+        <div class="conditional" id="scopeClarification">
+          <div class="notice warning"><strong>Do not submit yet.</strong> Save your draft using Save now and <a href="mailto:support@campostsolutions.co.uk?subject=Post%20processor%20questionnaire%20-%20additional%20requirements">contact CPS Support</a> to outline the missing requirements, quoting your project reference if available. Once clarified, update the questionnaire and confirm the complete scope.</div>
+        </div>
+        <div class="notice" id="developmentScopePolicy"></div>
+        <label class="check"><input type="checkbox" name="scope_acknowledged" value="yes" required> I have reviewed the complete questionnaire and understand the development scope and commissioning arrangements.</label>
+        <p class="small" id="scopeGateStatus" aria-live="polite"></p>
       </div>
       <div class="notice">Your questionnaire is saved securely to your CPS project.</div>
     </section>
@@ -1213,6 +1245,7 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0/dist/umd/supabase.min.js"></script>
+<script src="scope.js"></script>
 <script>
 const SUPABASE_URL = "https://hfxghrzhthvmcvzxletp.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_TTAEax5Jgl-gcYKdixdxiA_Imyz7hHg";
@@ -1223,6 +1256,9 @@ let currentProjectStatus = "draft";
 let currentProjectRow = null;
 let formLocked = false;
 let saveTimer = null;
+let saveQueue = Promise.resolve();
+let submitting = false;
+let activeUploads = 0;
 let isHydrating = false;
 let uploadedCategories = new Set();
 let uploadedFileNames = [];
@@ -1279,6 +1315,7 @@ function updateControlManufacturerOptions(){
 }
 
 function updateConditionals(){
+  if(formLocked) return;
   const controlSelect=document.querySelector('[name="control_manufacturer"]');
   if(controlSelect){
     const oem=machineOemKey();
@@ -1476,6 +1513,7 @@ function updateConditionals(){
   toggle("haasBlock", ctrl === "Haas");
   toggle("hurcoBlock", ctrl === "Hurco");
   toggle("mitsubishiBlock", ctrl === "Mitsubishi");
+  updateScopeControls();
 }
 
 function setFeatureVisibility(selector,visible){
@@ -1528,15 +1566,52 @@ function syncTurretSpindleAccess(hasSubSpindle){
   });
 }
 
+function scopeInputData(){
+  return {
+    commissioning_mode:value("commissioning_mode"),
+    commissioning_site:value("commissioning_site"),
+    scope_requirements_complete:value("scope_requirements_complete"),
+    scope_acknowledged:value("scope_acknowledged").includes("yes")?"yes":""
+  };
+}
+
+function updateScopeControls(){
+  const mode=value("commissioning_mode");
+  const completeness=value("scope_requirements_complete");
+  const recordedPolicy=formLocked?currentProjectRow?.stage1_data?._meta:null;
+  document.getElementById("commissioningAttendancePolicy").textContent=recordedPolicy?.commissioning_policy||CpsScope.ATTENDANCE;
+  document.getElementById("developmentScopePolicy").textContent=recordedPolicy?.scope_policy||CpsScope.POLICY;
+  if(formLocked) return;
+  toggle("onsiteCommissioningDetails",mode==="onsite");
+  toggle("commissioningDiscussionDetails",mode==="onsite"||mode==="discuss");
+  toggle("scopeClarification",completeness==="no"||completeness==="unsure");
+  const ack=document.querySelector('[name="scope_acknowledged"]');
+  if(completeness!=="yes") ack.checked=false;
+  ack.disabled=completeness!=="yes";
+  const error=CpsScope.validationError(scopeInputData());
+  document.getElementById("scopeGateStatus").textContent=error||"Ready to submit for technical and commercial review.";
+  document.getElementById("submitBtn").disabled=!!error||submitting;
+}
+
+function clearScopeAcknowledgement(){
+  document.querySelector('[name="scope_acknowledged"]').checked=false;
+  updateScopeControls();
+}
+
 function validateCurrent(){
+  if(formLocked) return true;
   const step = document.querySelector(`.step[data-step="${currentStep}"]`);
-  const req = [...step.querySelectorAll("[required]")];
+  if(currentStep===totalSteps){
+    const error=CpsScope.validationError(scopeInputData());
+    if(error){ alert(error); return false; }
+  }
+  const req = [...step.querySelectorAll("[required]:not(:disabled)")];
   for(const el of req){
     if(el.type==="radio"){
       if(!step.querySelector(`[name="${el.name}"]:checked`)){
         el.focus(); alert("Please complete the required fields on this page."); return false;
       }
-    } else if(!el.value.trim()){
+    } else if(el.type==="checkbox" ? !el.checked : !el.value.trim()){
       el.focus(); alert("Please complete the required fields on this page."); return false;
     }
   }
@@ -1583,6 +1658,7 @@ function updateNav(){
   document.getElementById("progressBar").style.width=pct+"%";
   document.getElementById("progressText").textContent=`Step ${currentStep} of ${totalSteps}`;
   document.getElementById("progressPct").textContent=pct+"%";
+  updateScopeControls();
 }
 
 function formDataObject(){
@@ -1622,13 +1698,13 @@ function formDataObject(){
 
   obj._meta={
     generated:new Date().toISOString(),
-    form_version:"CPS Customer Portal v5.1"
+    form_version:CpsScope.FORM_VERSION
   };
   return obj;
 }
 
 function buildSummary(){
-  const d=formDataObject();
+  const d=formLocked ? (currentProjectRow?.stage1_data||{}) : formDataObject();
   const pills = arr => (Array.isArray(arr)?arr:[arr]).filter(Boolean).map(x=>`<span class="pill">${escapeHtml(x)}</span>`).join("");
   document.getElementById("summary").innerHTML=`
     <h3>Project snapshot</h3>
@@ -1810,7 +1886,9 @@ function resetQuestionnaireForm(){
 }
 
 function newQuestionnaire(clearPicker=true){
-  currentProjectId=null; currentProjectStatus="draft";
+  if(submitting) return;
+  clearTimeout(saveTimer);
+  currentProjectId=null; currentProjectRow=null; currentProjectStatus="draft"; formLocked=false;
   resetQuestionnaireForm();
   setStage1Editability("draft");
   updateConditionals();
@@ -1821,6 +1899,9 @@ function newQuestionnaire(clearPicker=true){
 }
 
 async function switchProject(id){
+  if(submitting) return;
+  clearTimeout(saveTimer);
+  await saveQueue;
   if(!id){ newQuestionnaire(false); return; }
   await loadProject(id);
 }
@@ -1828,14 +1909,17 @@ async function switchProject(id){
 function setStage1Editability(status){
   formLocked = ['submitted','reviewed'].includes(status);
   document.querySelectorAll('#questionnaire input,#questionnaire select,#questionnaire textarea').forEach(el=>{ el.disabled=formLocked; });
-  document.getElementById('submitBtn').disabled=formLocked;
+  if(formLocked) document.getElementById('submitBtn').disabled=true;
+  else updateConditionals();
   const saveBtn=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Save now');
   if(saveBtn) saveBtn.disabled=formLocked;
 }
 function hydrateForm(d){
   const form=document.getElementById("questionnaire");
   isHydrating=true;
+  formLocked=false;
   form.reset();
+  form.querySelectorAll("input,select,textarea").forEach(el=>el.disabled=false);
   for(const [k,v] of Object.entries(d||{})){
     if(k==="_meta") continue;
     const els=[...form.querySelectorAll(`[name="${CSS.escape(k)}"]`)];
@@ -1846,8 +1930,16 @@ function hydrateForm(d){
       else el.value=vals[0]??"";
     });
   }
+  if(currentProjectStatus==="changes_requested"){
+    form.querySelector('[name="scope_acknowledged"]').checked=false;
+  }
   updateConditionals();
   setStage1Editability(currentProjectStatus);
+  if(formLocked){
+    updateScopeControls();
+    document.getElementById("scopeGateStatus").textContent=CpsScope.submissionRecorded(d)?"Customer confirmation recorded with the submitted questionnaire.":"Scope confirmation was not recorded on this earlier questionnaire.";
+  }
+  if(currentStep===totalSteps) buildSummary();
   isHydrating=false;
 }
 
@@ -1908,13 +2000,19 @@ async function ensureProject(){
 }
 
 function scheduleAutosave(){
-  if(isHydrating || formLocked || !currentUser) return;
+  if(isHydrating || formLocked || submitting || !currentUser) return;
   clearTimeout(saveTimer);
   setSaveStatus("Unsaved changes");
   saveTimer=setTimeout(()=>saveProjectNow(true),1200);
 }
 
-async function saveProjectNow(silent=false){
+function saveProjectNow(silent=false){
+  if(submitting) return Promise.resolve(false);
+  const operation=saveQueue.then(()=>performSave(silent));
+  saveQueue=operation.catch(()=>false);
+  return operation;
+}
+async function performSave(silent=false){
   if(!currentUser){ if(!silent) setAccountMessage("Sign in before saving.",true); return false; }
   if(formLocked){ if(!silent) setAccountMessage("This questionnaire is currently read-only.",true); return false; }
   try{
@@ -1943,6 +2041,8 @@ async function uploadFiles(files,category,displayId){
   if(!currentUser){ setAccountMessage("Sign in before uploading files.",true); return; }
   if(formLocked){ setAccountMessage("This questionnaire is currently read-only.",true); return; }
   const display=document.getElementById(displayId);
+  clearScopeAcknowledgement();
+  activeUploads++;
   try{
     await ensureProject();
     if(display) display.textContent="Uploading…";
@@ -1964,7 +2064,7 @@ async function uploadFiles(files,category,displayId){
     console.error(e);
     if(display) display.textContent="Upload failed: "+(e.message||e);
     setAccountMessage("File upload failed: "+(e.message||e),true);
-  }
+  }finally{ activeUploads--; }
 }
 
 async function loadProjectFiles(){
@@ -1999,6 +2099,7 @@ async function deleteUploadedFile(id,path,filename){
     setAccountMessage("Submitted/reviewed Stage 1 files are locked.",true); return;
   }
   if(!confirm(`Delete "${filename}" from this questionnaire?`)) return;
+  clearScopeAcknowledgement();
   try{
     const {error:storageError}=await sb.storage.from("cps-project-files").remove([path]);
     if(storageError) throw storageError;
@@ -2013,16 +2114,33 @@ async function deleteUploadedFile(id,path,filename){
 }
 
 async function submitStage1(){
-  if(!validateCurrent()) return;
+  if(formLocked || submitting || currentStep!==totalSteps || !validateCurrent()) return;
   if(!currentUser){ setAccountMessage("Sign in before submitting.",true); return; }
-  const ok=await saveProjectNow(true); if(!ok) return;
+  if(activeUploads){ alert("Please wait for your file uploads to finish before submitting."); return; }
+  clearTimeout(saveTimer);
+  submitting=true;
+  updateScopeControls();
+  const form=document.getElementById("questionnaire");
+  form.inert=true;
+  document.getElementById("signedInPanel").inert=true;
   try{
+    await saveQueue;
+    await ensureProject();
     const payload=projectPayload("submitted");
+    const errorMessage=CpsScope.validationError(payload.stage1_data);
+    if(errorMessage) throw new Error(errorMessage);
     payload.stage1_submitted_at=new Date().toISOString();
+    Object.assign(payload.stage1_data._meta,{
+      scope_confirmed_at:payload.stage1_submitted_at,
+      scope_policy:CpsScope.POLICY,
+      commissioning_policy:CpsScope.ATTENDANCE
+    });
     const {data,error}=await sb.from("projects").update(payload).eq("id",currentProjectId).select("reference").single();
     if(error) throw error;
     currentProjectStatus="submitted";
+    currentProjectRow={...currentProjectRow,...payload};
     setStage1Editability("submitted");
+    document.getElementById("scopeGateStatus").textContent="Customer confirmation recorded with the submitted questionnaire.";
     setSaveStatus("Submitted","saved");
     let notificationNote="";
     try{
@@ -2041,6 +2159,11 @@ async function submitStage1(){
     alert(`Questionnaire ${data.reference} submitted successfully. Cam Post Solutions can now review the project.`);
   }catch(e){
     setAccountMessage("Submission failed: "+(e.message||e),true);
+  }finally{
+    submitting=false;
+    form.inert=false;
+    document.getElementById("signedInPanel").inert=false;
+    updateScopeControls();
   }
 }
 
@@ -2067,8 +2190,15 @@ async function listSelectedFiles(input){
   }
 }
 
-document.getElementById("questionnaire").addEventListener("input",scheduleAutosave);
-document.getElementById("questionnaire").addEventListener("change",scheduleAutosave);
+function questionnaireChanged(event){
+  if(isHydrating||formLocked||submitting) return;
+  if(event.target.name!=="scope_acknowledged") clearScopeAcknowledgement();
+  else updateScopeControls();
+  scheduleAutosave();
+}
+document.getElementById("questionnaire").addEventListener("submit",event=>event.preventDefault());
+document.getElementById("questionnaire").addEventListener("input",questionnaireChanged);
+document.getElementById("questionnaire").addEventListener("change",questionnaireChanged);
 
 sb.auth.onAuthStateChange((_event,session)=>{ setTimeout(()=>handleSession(session),0); });
 (async()=>{
@@ -2095,6 +2225,8 @@ window.addEventListener("pageshow", updateConditionals);
             <li>Complete the machine, control, CAM, kinematics, safety and required-feature sections.</li>
             <li>If simulation is required, a machine CAD model is mandatory.</li>
             <li>Upload manuals, proven NC, a machine-at-home photo and other requested evidence.</li>
+            <li>Choose remote, onsite or discuss commissioning; onsite attendance is separately quoted.</li>
+            <li>Confirm all required functionality and acknowledge the development scope. Save a draft and contact CPS Support if anything is missing or unclear.</li>
             <li>Submit Stage 1 when complete. CPS will review the machine information, resolve any questions and agree the project scope before development starts.</li>
           </ul>
           <h3>CPS staff</h3>

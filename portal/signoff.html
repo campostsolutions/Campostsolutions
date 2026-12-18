@@ -275,6 +275,7 @@
   }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.116.0/dist/umd/supabase.min.js"></script>
+<script src="scope.js"></script>
 </head>
 <body><div class="shell">
 <div class="masthead">
@@ -645,6 +646,7 @@ function populateProject(){
     <dt>Control</dt><dd>${esc([currentProjectRow?.control_manufacturer,currentProjectRow?.control_model].filter(Boolean).join(' ')||'—')}</dd>
     <dt>CAM</dt><dd>${esc([currentProjectRow?.cam_system,stage1.cam_version].filter(Boolean).join(' ')||'—')}</dd>
     <dt>Release being accepted</dt><dd><strong>${esc(currentRelease?.revision||'—')}</strong>${currentRelease?.title?' · '+esc(currentRelease.title):''}</dd>
+    <dt>Commissioning requested in Stage 1</dt><dd>${esc(CpsScope.modeLabel(stage1))}</dd>
     <dt>Commissioning run</dt><dd>Run ${esc(currentRun?.run_number||'—')}</dd>
     <dt>Commissioning outcome</dt><dd><strong>${esc(commission.outcome||currentRun?.status||'—')}</strong></dd>
     <dt>Commissioning date</dt><dd>${esc(commission.test_date||'—')}</dd>
