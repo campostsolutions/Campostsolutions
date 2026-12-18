@@ -40,6 +40,18 @@
    <div class="row"><a id="stage1Top" class="btn ghost" href="#">Stage 1</a><button class="ghost" onclick="loadProject(currentProjectId)">Refresh</button></div>
  </div>
 
+ <div id="commercialScopeCard" class="card">
+  <div class="section-title"><div><h2>Development scope &amp; commissioning</h2><div class="muted small">Customer questionnaire record</div></div><span id="scopeConfirmationBadge" class="status"></span></div>
+  <div id="commercialScopeSummary" class="callout"></div>
+  <p id="commercialScopeVersion" class="muted small"></p>
+  <div id="staffQuoteScope" class="staff-box hidden">
+    <h3>Quotation scope</h3>
+    <p class="muted small">Copy this wording into the quotation, referencing the submitted specification and any written clarifications. Onsite prices must be calculated and agreed separately. Save the accepted quotation in Project files under Commercial / scope notes before starting development.</p>
+    <label>Quotation wording<textarea id="quotationScopeText" readonly rows="10"></textarea></label>
+    <button id="copyQuoteScopeBtn" class="ghost" onclick="copyQuoteScope()">Copy quotation scope</button>
+  </div>
+ </div>
+
  <div id="supportWindowCard" class="card">
   <div class="section-title"><div><h2>90-day support & modification period</h2><div class="muted small">Based on the project Delivery Date under the CPS Terms.</div></div><span id="supportWindowBadge" class="status"></span></div>
   <div id="supportWindowText" class="support-line"></div>
@@ -159,6 +171,7 @@
 
 <a class="btn cps-help" href="help.html" target="_blank">? Help</a>
 </div>
+<script src="scope.js"></script>
 <script>
 const SUPABASE_URL="https://hfxghrzhthvmcvzxletp.supabase.co", SUPABASE_PUBLISHABLE_KEY="sb_publishable_TTAEax5Jgl-gcYKdixdxiA_Imyz7hHg";
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
@@ -302,6 +315,7 @@ function renderProject(){
  document.getElementById('staffReleaseBox').classList.toggle('hidden',!canCreateRelease);
  document.getElementById('projectFilesCard').classList.toggle('hidden',!isStaff);
  renderSupportWindow();
+ renderCommercialScope();
  const requestNotifyBtn=document.getElementById('requestNotifyBtn');
  requestNotifyBtn.disabled=p.stage1_status!=='submitted'||!!p.stage1_notified_at;
  requestNotifyBtn.textContent=p.stage1_notification_error?'Retry REQUEST email':(p.stage1_notified_at?'REQUEST email sent':'Send REQUEST email');
@@ -320,6 +334,51 @@ function renderProject(){
    }
  }
 }
+function renderCommercialScope(){
+ const p=currentProject,q=p.stage1_data||{};
+ const recorded=CpsScope.submissionRecorded(q);
+ const badgeEl=document.getElementById('scopeConfirmationBadge');
+ badgeEl.className='status '+(recorded?'ok':'warn');
+ badgeEl.textContent=recorded?'Customer confirmed':'Scope confirmation not recorded';
+ const summary=document.getElementById('commercialScopeSummary');
+ const policy=q._meta?.scope_policy||CpsScope.POLICY;
+ const attendance=q._meta?.commissioning_policy||CpsScope.ATTENDANCE;
+ summary.innerHTML='<strong>Commissioning:</strong> '+esc(CpsScope.modeLabel(q))
+   +'<br><strong>Requirements:</strong> '+esc(CpsScope.confirmationLabel(q))
+   +(q.commissioning_mode==='onsite'&&q.commissioning_site?'<br><strong>Site:</strong> '+esc(q.commissioning_site):'')
+   +(q.commissioning_notes?'<br><strong>Commissioning notes:</strong> '+esc(q.commissioning_notes):'')
+   +'<p class="small">'+esc(attendance)+'</p><p class="small">'+esc(policy)+'</p>';
+ document.getElementById('commercialScopeVersion').textContent=[q._meta?.form_version,p.stage1_submitted_at?'Submitted '+formatDateUK(p.stage1_submitted_at):'Not yet submitted'].filter(Boolean).join(' · ');
+ document.getElementById('staffQuoteScope').classList.toggle('hidden',!isStaff);
+ document.getElementById('quotationScopeText').value=CpsScope.quoteText(p);
+}
+async function copyQuoteScope(){
+ if(!isStaff)return;
+ const field=document.getElementById('quotationScopeText');
+ try{await navigator.clipboard.writeText(field.value);setMsg('Quotation scope copied.');}
+ catch(e){field.focus();field.select();setMsg('Select and copy the quotation wording manually.');}
+}
+// Use the existing staff-only project file library. Save a copy before
+// requesting revisions or locking the specification; do not alter Stage 1 data.
+async function archiveStage1Submission(project){
+ if(!isStaff || !['submitted','reviewed'].includes(project.stage1_status))throw new Error('No submitted specification to preserve.');
+ const submitted=project.stage1_submitted_at||project.stage1_data?._meta?.generated||project.updated_at;
+ if(!submitted)throw new Error('Submission date is missing; preserve the questionnaire manually before proceeding.');
+ const filename=safeName(project.reference+'-stage1-'+submitted.replace(/[:.]/g,'-')+'.json');
+ const path=project.owner_user_id+'/'+project.id+'/project-files/commercial_scope/'+filename;
+ const prior=await sb.from('project_files').select('id').eq('project_id',project.id).eq('stage','project').eq('storage_path',path).maybeSingle();
+ if(prior.error)throw prior.error;
+ if(prior.data)return;
+ const evidence=await sb.from('project_files').select('filename,category,storage_path,created_at').eq('project_id',project.id).eq('stage','stage1');
+ if(evidence.error)throw evidence.error;
+ const record={reference:project.reference,project_id:project.id,submitted_at:project.stage1_submitted_at||null,record_timestamp:submitted,archived_at:new Date().toISOString(),stage1_data:project.stage1_data||{},evidence_manifest:evidence.data||[]};
+ const file=new File([JSON.stringify(record,null,2)],filename,{type:'application/json'});
+ const up=await sb.storage.from('cps-project-files').upload(path,file,{upsert:false,contentType:file.type});
+ if(up.error)throw up.error;
+ const meta=await sb.from('project_files').insert({project_id:project.id,stage:'project',category:'commercial_scope',filename,storage_path:path,mime_type:file.type,size_bytes:file.size,source_type:'portal',source_ref:'Stage 1 '+submitted,notes:'Submitted questionnaire snapshot and evidence manifest; retain for scope/quotation history.'});
+ if(meta.error){await sb.storage.from('cps-project-files').remove([path]);throw meta.error;}
+}
+let scopeActionInProgress=false;
 function renderSupportWindow(){
  const p=currentProject;
  const badgeEl=document.getElementById('supportWindowBadge');
@@ -538,18 +597,44 @@ async function sendRequestNotification(){
  else setMsg('REQUEST is safely in the dashboard, but the email could not be sent: '+(n.error||'unknown error'),true);
 }
 async function requestChanges(){
+ if(!isStaff||scopeActionInProgress||!['submitted','reviewed'].includes(currentProject?.stage1_status))return;
  const note=prompt('What information should the customer update in Stage 1?');if(!note?.trim())return;
- const {error}=await sb.from('projects').update({stage1_status:'changes_requested',stage1_change_request:note.trim(),development_status:'not_started',stage1_notified_at:null,stage1_notification_error:null}).eq('id',currentProjectId);if(error)return setMsg(error.message,true);
- await notify('changes_requested');await loadProject(currentProjectId);
+ const project=currentProject;
+ scopeActionInProgress=true;
+ try{
+   setMsg('Preserving submitted Stage 1 scope…');
+   await archiveStage1Submission(project);
+   if(currentProjectId!==project.id)throw new Error('Project changed; please retry.');
+   const {error}=await sb.from('projects').update({stage1_status:'changes_requested',stage1_change_request:note.trim(),development_status:'not_started',stage1_notified_at:null,stage1_notification_error:null}).eq('id',project.id).eq('stage1_status',project.stage1_status).select('id').single();
+   if(error)throw error;
+   await notify('changes_requested');await loadProject(project.id);
+ }catch(e){setMsg('Could not request changes: '+(e.message||e),true);}
+ finally{scopeActionInProgress=false;}
 }
 async function lockSpecification(){
- if(!confirm('Accept the submitted Stage 1 information and lock it as the agreed development baseline?'))return;
- const {error}=await sb.from('projects').update({stage1_status:'reviewed',stage1_locked_at:new Date().toISOString(),stage1_change_request:null,development_status:'awaiting_commercial'}).eq('id',currentProjectId);if(error)return setMsg(error.message,true);
- await notify('specification_locked');
- await loadProject(currentProjectId);
+ if(!isStaff||scopeActionInProgress||currentProject?.stage1_status!=='submitted')return;
+ const project=currentProject,q=project.stage1_data||{};
+ if(!CpsScope.submissionRecorded(q)){
+   if(q._meta?.form_version===CpsScope.FORM_VERSION)return setMsg('Scope confirmation is missing. Request Stage 1 changes before locking.',true);
+   if(!confirm('This earlier questionnaire has no recorded scope confirmation. Only continue if the complete requirements and commissioning method have been confirmed with the customer in writing. Otherwise request Stage 1 changes. Continue?'))return;
+ }
+ if(!confirm('Accept and lock the submitted requirements as the development baseline? A dated copy will be saved to Project files.'))return;
+ scopeActionInProgress=true;
+ try{
+   setMsg('Preserving submitted Stage 1 scope…');
+   await archiveStage1Submission(project);
+   if(currentProjectId!==project.id)throw new Error('Project changed; please retry.');
+   const {error}=await sb.from('projects').update({stage1_status:'reviewed',stage1_locked_at:new Date().toISOString(),stage1_change_request:null,development_status:'awaiting_commercial'}).eq('id',project.id).eq('stage1_status','submitted').select('id').single();
+   if(error)throw error;
+   await notify('specification_locked');await loadProject(project.id);
+ }catch(e){setMsg('Could not lock specification: '+(e.message||e),true);}
+ finally{scopeActionInProgress=false;}
 }
 async function startDevelopment(){
- if(!confirm('Confirm commercial agreement and mark this project In development?'))return;
+ if(!isStaff||scopeActionInProgress||currentProject?.stage1_status!=='reviewed'||!['not_started','awaiting_commercial'].includes(currentProject.development_status))return;
+ const q=currentProject.stage1_data||{};
+ const commissioning=CpsScope.modeLabel(q);
+ if(!confirm('Confirm the customer has accepted the price and complete written scope, including commissioning arrangements. '+commissioning+'. Onsite charges, if applicable, must be agreed separately. Has the accepted quotation been saved in Project files?'))return;
  const {error}=await sb.from('projects').update({development_status:'in_development'}).eq('id',currentProjectId);if(error)return setMsg(error.message,true);
  await notify('development_started');
  await loadProject(currentProjectId);
